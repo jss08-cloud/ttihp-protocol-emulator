@@ -1,17 +1,17 @@
 # Tiny Tapeout project information
 project:
-  title:        ""      # Project title
-  author:       ""      # Your name
+  title:        "Reprogrammable Protocol Emulator ASIC"      # Project title
+  author:       "Sivasarvesh J"      # Your name
   discord:      ""      # Your discord username, for communication and automatically assigning you a Tapeout role (optional)
-  description:  ""      # One line description of what your project does
+  description:  "Cycle-accurate programmable protocol sequencer for UART, SPI, I2C, and custom serial protocols"      # One line description of what your project does
   language:     "Verilog" # other examples include SystemVerilog, Amaranth, VHDL, etc
-  clock_hz:     0       # Clock frequency in Hz (or 0 if not applicable)
+  clock_hz:     50000000       # Clock frequency in Hz (or 0 if not applicable)
 
   # How many tiles your design occupies? A single tile is about 202x155 uM.
-  tiles: "1x1"          # Valid values: 1x1, 1x2, 2x2, 3x2, 4x2, 6x2, 8x2, 3x4, 4x4, 5x4, 6x4 or 8x4
+  tiles: "8x4"          # Valid values: 1x1, 1x2, 2x2, 3x2, 4x2, 6x2, 8x2, 3x4, 4x4, 5x4, 6x4 or 8x4
 
   # Your top module name must start with "tt_um_". Make it unique by including your github username:
-  top_module:  "tt_um_example"
+  top_module:  "tt_um_jss08_protocol_emulator"
 
   # List your project's source files here.
   # Source files must be in ./src and you must list each source file separately, one per line.
@@ -23,34 +23,34 @@ project:
 # This section is for the datasheet/website. Use descriptive names (e.g., RX, TX, MOSI, SCL, SEG_A, etc.).
 pinout:
   # Inputs
-  ui[0]: ""
-  ui[1]: ""
-  ui[2]: ""
-  ui[3]: ""
-  ui[4]: ""
-  ui[5]: ""
-  ui[6]: ""
-  ui[7]: ""
+  ui[0]: "prog_sck"
+  ui[1]: "prog_mosi"
+  ui[2]: "prog_cs_n"
+  ui[3]: "run_en"
+  ui[4]: "proto_rx0"
+  ui[5]: "proto_rx1"
+  ui[6]: "proto_rx2"
+  ui[7]: "proto_rx3"
 
   # Outputs
-  uo[0]: ""
-  uo[1]: ""
-  uo[2]: ""
-  uo[3]: ""
-  uo[4]: ""
-  uo[5]: ""
-  uo[6]: ""
-  uo[7]: ""
+  uo[0]: "proto_tx0"
+  uo[1]: "proto_tx1"
+  uo[2]: "proto_tx2"
+  uo[3]: "proto_tx3"
+  uo[4]: "status_busy"
+  uo[5]: "status_err"
+  uo[6]: "irq_out"
+  uo[7]: "dbg_tick"
 
   # Bidirectional pins
-  uio[0]: ""
-  uio[1]: ""
-  uio[2]: ""
-  uio[3]: ""
-  uio[4]: ""
-  uio[5]: ""
-  uio[6]: ""
-  uio[7]: ""
+  uio[0]: "io0"
+  uio[1]: "io1"
+  uio[2]: "io2"
+  uio[3]: "io3"
+  uio[4]: "io4"
+  uio[5]: "io5"
+  uio[6]: "io6"
+  uio[7]: "io7"
 
 # Do not change!
 yaml_version: 6
