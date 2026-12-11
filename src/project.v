@@ -123,8 +123,12 @@ module tt_um_jss08_protocol_emulator (
               pc        <= pc + 5'd1;
             end
 
-            3'b001: begin // SET_OUT
-              tx_pins         <= imm[3:0];
+            3'b001: begin // SET_OUT (arg[3:0] = pin mask for tx_pins; 0000 = update all)
+              if (arg[3:0] == 4'b0000) begin
+                tx_pins <= imm[3:0];
+              end else begin
+                tx_pins <= (tx_pins & ~arg[3:0]) | (imm[3:0] & arg[3:0]);
+              end
               io_out_reg[3:0] <= imm[7:4];
               pc              <= pc + 5'd1;
             end
