@@ -93,17 +93,17 @@ async def test_2_spi_master_program(dut):
     await reset_dut(dut)
 
     spi_program = [
-        encode_instr(OP_SET_OUT,   0,  0x0B),  # 0: CS_N=1, SCK=0, MOSI=1 (4'b1011)
-        encode_instr(OP_SET_OUT,   0,  0x09),  # 1: Assert CS_N=0 (4'b1001)
-        encode_instr(OP_LOAD_TX,   24, 0xA5),  # 2: Load 0xA5, bit_cnt=8, MSB-first (arg=16+8=24)
-        encode_instr(OP_SHIFT_OUT, 16, 0),     # 3: Drive MSB onto MOSI (uo_out[0])
-        encode_instr(OP_DELAY,     0,  2),     # 4: Setup time before SCK rising edge
-        encode_instr(OP_SET_OUT,   0,  0x0D),  # 5: SCK=1, CS_N=0 (4'b1101)
-        encode_instr(OP_DELAY,     0,  2),     # 6: Hold time with SCK high
-        encode_instr(OP_SET_OUT,   0,  0x09),  # 7: SCK=0, CS_N=0 (4'b1001)
-        encode_instr(OP_JMP,       1,  3),     # 8: Loop while bit_cnt != 0
-        encode_instr(OP_SET_OUT,   0,  0x0B),  # 9: Deassert CS_N=1, SCK=0
-        encode_instr(OP_JMP,       0,  10),    # 10: Halt
+        encode_instr(OP_SET_OUT,   0,    0x0B),  # 0: CS_N=1, SCK=0, MOSI=1 (4'b1011)
+        encode_instr(OP_SET_OUT,   0,    0x09),  # 1: Assert CS_N=0 (4'b1001)
+        encode_instr(OP_LOAD_TX,   24,   0xA5),  # 2: Load 0xA5, bit_cnt=8, MSB-first (arg=16+8=24)
+        encode_instr(OP_SHIFT_OUT, 16,   0),     # 3: Drive MSB onto MOSI (uo_out[0])
+        encode_instr(OP_DELAY,     0,    2),     # 4: Setup time before SCK rising edge
+        encode_instr(OP_SET_OUT,   0x0E, 0x0C),  # 5: SCK=1, CS_N=0 (mask=0xE preserves MOSI!)
+        encode_instr(OP_DELAY,     0,    2),     # 6: Hold time with SCK high
+        encode_instr(OP_SET_OUT,   0x0E, 0x08),  # 7: SCK=0, CS_N=0 (mask=0xE preserves MOSI!)
+        encode_instr(OP_JMP,       1,    3),     # 8: Loop while bit_cnt != 0
+        encode_instr(OP_SET_OUT,   0,    0x0B),  # 9: Deassert CS_N=1, SCK=0
+        encode_instr(OP_JMP,       0,    10),    # 10: Halt
     ]
 
     await load_program(dut, spi_program)
@@ -174,6 +174,9 @@ async def test_3_i2c_open_drain_program(dut):
             saw_stop = True
         prev_sda, prev_scl = sda, scl
 
+    assert saw_start, "Failed to detect I2C START condition on open-drain uio[1:0]"
+    assert saw_stop, "Failed to detect I2C STOP condition on open-drain uio[1:0]"
+    dut._log.info("PASS: Open-drain I2C START + bit + ACK window + STOP verified")
     assert saw_start, "Failed to detect I2C START condition on open-drain uio[1:0]"
     assert saw_stop, "Failed to detect I2C STOP condition on open-drain uio[1:0]"
     dut._log.info("PASS: Open-drain I2C START + bit + ACK window + STOP verified")
