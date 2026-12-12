@@ -135,7 +135,6 @@ async def test_3_i2c_open_drain_byte_frame(dut):
     cocotb.start_soon(clock.start())
     await reset_dut(dut)
 
-    # Open-drain convention on uio[1:0]: uio_out=0; uio_oe[0]=1 pulls SDA low, uio_oe[1]=1 pulls SCL low
     i2c_program = [
         encode_instr(OP_SET_OUT,   0,    0x00),  # 0: open-drain low drivers
         encode_instr(OP_SET_OE,    0,    0x00),  # 1: Idle (SCL=1, SDA=1)
@@ -143,12 +142,12 @@ async def test_3_i2c_open_drain_byte_frame(dut):
         encode_instr(OP_SET_OE,    0,    0x01),  # 3: START (SCL=1, SDA falls 1->0)
         encode_instr(OP_DELAY,     0,    2),     # 4
         encode_instr(OP_SET_OE,    0,    0x03),  # 5: SCL=0, SDA=0
-        encode_instr(OP_LOAD_TX,   0,    0xA6),  # 6: Load I2C byte 0xA6 (0x53<<1 | W), bit_cnt=8
+        encode_instr(OP_LOAD_TX,   0,    0xA6),  # 6: Load I2C byte 0xA6, bit_cnt=8
         encode_instr(OP_SHIFT_OUT, 24,   0),     # 7: MSB-first (16) + Open-drain uio_oe[0] (8) = 24
         encode_instr(OP_DELAY,     0,    1),     # 8: SDA setup before SCL rises
-        encode_instr(OP_SET_OE,    0x12, 0x00),  # 9: SCL=1 (release uio_oe[1]), preserve SDA
+        encode_instr(OP_SET_OE,    0x12, 0x00),  # 9: SCL=1, preserve SDA
         encode_instr(OP_DELAY,     0,    2),     # 10: SCL high hold
-        encode_instr(OP_SET_OE,    0x12, 0x02),  # 11: SCL=0 (pull uio_oe[1] low), preserve SDA
+        encode_instr(OP_SET_OE,    0x12, 0x02),  # 11: SCL=0, preserve SDA
         encode_instr(OP_JMP,       1,    7),     # 12: Loop 8 bits while bit_cnt != 0
         encode_instr(OP_SET_OE,    0,    0x02),  # 13: SCL=0, SDA=Z (9th clock ACK release)
         encode_instr(OP_SET_OE,    0,    0x00),  # 14: SCL=1, SDA=Z (ACK sample window)
@@ -208,11 +207,11 @@ async def test_4_spi_full_duplex_rx_verify(dut):
         encode_instr(OP_SHIFT_OUT, 16,   0),     # 3: Drive MOSI MSB-first
         encode_instr(OP_DELAY,     0,    1),     # 4: Setup
         encode_instr(OP_SET_OUT,   0x0E, 0x0C),  # 5: SCK=1
-        encode_instr(OP_SHIFT_IN,  16,   0),     # 6: Sample MISO (rx_mux[0]=ui_in[4]) MSB-first & decrement bit_cnt
+        encode_instr(OP_SHIFT_IN,  16,   0),     # 6: Sample MISO MSB-first & decrement bit_cnt
         encode_instr(OP_SET_OUT,   0x0E, 0x08),  # 7: SCK=0
         encode_instr(OP_JMP,       1,    3),     # 8: Loop 8 bits
         encode_instr(OP_SET_OUT,   0,    0x0B),  # 9: CS_N=1
-        encode_instr(OP_WAIT_PIN,  16,   0x3C),  # 10: CMP_RX (arg=16): assert err_reg if rx_sr != 0x3C
+        encode_instr(OP_WAIT_PIN,  16,   0x3C),  # 10: CMP_RX: assert err_reg if rx_sr != 0x3C
         encode_instr(OP_JMP,       0,    11),    # 11: Halt
     ]
 
@@ -256,7 +255,6 @@ async def test_5_autonomous_uart_echo(dut):
     cocotb.start_soon(clock.start())
     await reset_dut(dut)
 
-    # Bit period = 10 clock cycles
     echo_program = [
         encode_instr(OP_SET_OUT,   0,  0x0F),  # 0: TX idle high
         encode_instr(OP_LOAD_TX,   0,  0x00),  # 1: Set bit_cnt = 8
@@ -280,13 +278,11 @@ async def test_5_autonomous_uart_echo(dut):
     dut.ui_in.value = 0b0001_1100  # run_en=1, RX idle high (ui_in[4]=1)
     await ClockCycles(dut.clk, 10)
 
-    # Drive UART frame 0xC3 (LSB first: 1,1,0,0,0,0,1,1) onto ui_in[4] at 10 cycles/bit
     rx_frame = [0] + [(0xC3 >> i) & 1 for i in range(8)] + [1]
     for bit in rx_frame:
         dut.ui_in.value = 0b0000_1100 | (bit << 4)
         await ClockCycles(dut.clk, 10)
 
-    # Wait for TX start bit (uo_out[0] == 0)
     for _ in range(40):
         await RisingEdge(dut.clk)
         if (int(dut.uo_out.value) & 1) == 0:
@@ -294,7 +290,7 @@ async def test_5_autonomous_uart_echo(dut):
     else:
         assert False, "Never saw echoed UART start bit on uo_out[0]"
 
-    await ClockCycles(dut.clk, 5)  # Center of start bit
+    await ClockCycles(dut.clk, 5)
     echoed_bits = []
     for _ in range(10):
         echoed_bits.append(int(dut.uo_out.value) & 1)
@@ -311,21 +307,17 @@ async def test_6_ws2812_pulse_width_protocol(dut):
     cocotb.start_soon(clock.start())
     await reset_dut(dut)
 
-    # Encode 3 bits (1, 0, 1) of WS2812B-like T1H (8 cycles high) / T0H (3 cycles high) pulses via cycle-accurate DELAY
     ws_program = [
         encode_instr(OP_SET_OUT, 0, 0x00),  # 0: Low
-        # Bit 1 (long high: 8 cycles high, 4 cycles low)
-        encode_instr(OP_SET_OUT, 0, 0x01),  # 1
+        encode_instr(OP_SET_OUT, 0, 0x01),  # 1: Bit 1 (8 cycles high, 4 cycles low)
         encode_instr(OP_DELAY,   0, 6),     # 2
         encode_instr(OP_SET_OUT, 0, 0x00),  # 3
         encode_instr(OP_DELAY,   0, 2),     # 4
-        # Bit 0 (short high: 3 cycles high, 9 cycles low)
-        encode_instr(OP_SET_OUT, 0, 0x01),  # 5
+        encode_instr(OP_SET_OUT, 0, 0x01),  # 5: Bit 0 (3 cycles high, 9 cycles low)
         encode_instr(OP_DELAY,   0, 1),     # 6
         encode_instr(OP_SET_OUT, 0, 0x00),  # 7
         encode_instr(OP_DELAY,   0, 7),     # 8
-        # Bit 1 (long high)
-        encode_instr(OP_SET_OUT, 0, 0x01),  # 9
+        encode_instr(OP_SET_OUT, 0, 0x01),  # 9: Bit 1 (8 cycles high, 4 cycles low)
         encode_instr(OP_DELAY,   0, 6),     # 10
         encode_instr(OP_SET_OUT, 0, 0x00),  # 11
         encode_instr(OP_DELAY,   0, 2),     # 12
@@ -344,10 +336,6 @@ async def test_6_ws2812_pulse_width_protocol(dut):
             cur_high += 1
         elif cur_high > 0:
             high_durations.append(cur_high)
-            cur_high = 0
-
-    assert high_durations == [8, 3, 8], f"Pulse-width timing mismatch: expected [8, 3, 8], got {high_durations}"
-    dut._log.info("PASS: Test 6 Custom cycle-accurate pulse-width protocol verified")
             cur_high = 0
 
     assert high_durations == [8, 3, 8], f"Pulse-width timing mismatch: expected [8, 3, 8], got {high_durations}"
