@@ -156,10 +156,9 @@ module tt_um_jss08_protocol_emulator (
                 // SET_LOOP: load outer byte-loop counter
                 loop_cnt <= imm[3:0];
               end else begin
-                // LOAD_TX: load immediate byte and inner bit count
+                // LOAD_TX: load immediate byte and inner bit count (defaults to 8 if arg[2:0]==0)
                 tx_sr   <= imm;
-                bit_cnt <= {1'b0, arg[2:0]} == 4'd0 ? 4'd8 : {1'b0, arg[2:0]};
-                if (arg[2:0] == 3'd0 && imm == 8'h00) bit_cnt <= 4'd8;
+                bit_cnt <= (arg[2:0] == 3'd0) ? 4'd8 : {1'b0, arg[2:0]};
               end
               pc <= pc + 6'd1;
             end
@@ -175,7 +174,9 @@ module tt_um_jss08_protocol_emulator (
               end else begin
                 tx_sr <= {1'b0, tx_sr[7:1]};
               end
-              if (bit_cnt != 4'd0) bit_cnt <= bit_cnt - 4'd1;
+              if (bit_cnt != 4'd0) begin
+                bit_cnt <= bit_cnt - 4'd1;
+              end
               pc <= pc + 6'd1;
             end
 
@@ -190,13 +191,17 @@ module tt_um_jss08_protocol_emulator (
               end else begin
                 irq_reg <= 1'b0;
               end
-              if (bit_cnt != 4'd0) bit_cnt <= bit_cnt - 4'd1;
+              if (bit_cnt != 4'd0) begin
+                bit_cnt <= bit_cnt - 4'd1;
+              end
               pc <= pc + 6'd1;
             end
 
             3'b110: begin // WAIT_PIN (arg[4]=0) or CMP_RX (arg[4]=1: flag err_reg if rx_sr != imm)
               if (arg[4]) begin
-                if (rx_sr != imm) err_reg <= 1'b1;
+                if (rx_sr != imm) begin
+                  err_reg <= 1'b1;
+                end
                 pc <= pc + 6'd1;
               end else begin
                 if (sel_pin == arg[2]) begin
@@ -209,8 +214,11 @@ module tt_um_jss08_protocol_emulator (
               case (arg[1:0])
                 2'b00: pc <= imm[5:0];
                 2'b01: begin
-                  if (bit_cnt != 4'd0) pc <= imm[5:0];
-                  else                 pc <= pc + 6'd1;
+                  if (bit_cnt != 4'd0) begin
+                    pc <= imm[5:0];
+                  end else begin
+                    pc <= pc + 6'd1;
+                  end
                 end
                 2'b10: begin
                   if (loop_cnt != 4'd0) begin
