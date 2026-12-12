@@ -145,18 +145,19 @@ async def test_3_i2c_open_drain_byte_frame(dut):
         encode_instr(OP_SET_OE,    0,    0x03),  # 5: SCL=0, SDA=0
         encode_instr(OP_LOAD_TX,   0,    0xA6),  # 6: Load I2C byte 0xA6 (0x53<<1 | W), bit_cnt=8
         encode_instr(OP_SHIFT_OUT, 24,   0),     # 7: MSB-first (16) + Open-drain uio_oe[0] (8) = 24
-        encode_instr(OP_SET_OE,    0x12, 0x00),  # 8: SCL=1 (release uio_oe[1]), preserve SDA
-        encode_instr(OP_DELAY,     0,    2),     # 9: SCL high hold
-        encode_instr(OP_SET_OE,    0x12, 0x02),  # 10: SCL=0 (pull uio_oe[1] low), preserve SDA
-        encode_instr(OP_JMP,       1,    7),     # 11: Loop 8 bits while bit_cnt != 0
-        encode_instr(OP_SET_OE,    0,    0x02),  # 12: SCL=0, SDA=Z (9th clock ACK release)
-        encode_instr(OP_SET_OE,    0,    0x00),  # 13: SCL=1, SDA=Z (ACK sample window)
-        encode_instr(OP_DELAY,     0,    2),     # 14
-        encode_instr(OP_SET_OE,    0,    0x03),  # 15: SCL=0, SDA=0
-        encode_instr(OP_SET_OE,    0,    0x01),  # 16: SCL=1, SDA=0
-        encode_instr(OP_DELAY,     0,    2),     # 17
-        encode_instr(OP_SET_OE,    0,    0x00),  # 18: STOP (SCL=1, SDA rises 0->1)
-        encode_instr(OP_JMP,       0,    19),    # 19: Halt
+        encode_instr(OP_DELAY,     0,    1),     # 8: SDA setup before SCL rises
+        encode_instr(OP_SET_OE,    0x12, 0x00),  # 9: SCL=1 (release uio_oe[1]), preserve SDA
+        encode_instr(OP_DELAY,     0,    2),     # 10: SCL high hold
+        encode_instr(OP_SET_OE,    0x12, 0x02),  # 11: SCL=0 (pull uio_oe[1] low), preserve SDA
+        encode_instr(OP_JMP,       1,    7),     # 12: Loop 8 bits while bit_cnt != 0
+        encode_instr(OP_SET_OE,    0,    0x02),  # 13: SCL=0, SDA=Z (9th clock ACK release)
+        encode_instr(OP_SET_OE,    0,    0x00),  # 14: SCL=1, SDA=Z (ACK sample window)
+        encode_instr(OP_DELAY,     0,    2),     # 15
+        encode_instr(OP_SET_OE,    0,    0x03),  # 16: SCL=0, SDA=0
+        encode_instr(OP_SET_OE,    0,    0x01),  # 17: SCL=1, SDA=0
+        encode_instr(OP_DELAY,     0,    2),     # 18
+        encode_instr(OP_SET_OE,    0,    0x00),  # 19: STOP (SCL=1, SDA rises 0->1)
+        encode_instr(OP_JMP,       0,    20),    # 20: Halt
     ]
 
     await load_program(dut, i2c_program)
@@ -167,7 +168,7 @@ async def test_3_i2c_open_drain_byte_frame(dut):
     sampled_bits = []
     prev_sda, prev_scl = 1, 1
 
-    for _ in range(180):
+    for _ in range(220):
         await RisingEdge(dut.clk)
         oe = int(dut.uio_oe.value)
         sda = 0 if (oe & 0x01) else 1
@@ -184,7 +185,7 @@ async def test_3_i2c_open_drain_byte_frame(dut):
 
     assert saw_start, "Failed to detect I2C START"
     assert saw_stop, "Failed to detect I2C STOP"
-    assert len(sampled_bits) == 9, f"Expected 8 data + 1 ACK clocks, got {len(sampled_bits)}"
+    assert len(sampled_bits) == 9, f"Expected 8 data + 1 ACK clocks, got {len(sampled_bits)}: {sampled_bits}"
     rx_byte = 0
     for b in sampled_bits[:8]:
         rx_byte = (rx_byte << 1) | b
@@ -260,7 +261,7 @@ async def test_5_autonomous_uart_echo(dut):
         encode_instr(OP_SET_OUT,   0,  0x0F),  # 0: TX idle high
         encode_instr(OP_LOAD_TX,   0,  0x00),  # 1: Set bit_cnt = 8
         encode_instr(OP_WAIT_PIN,  0,  0),     # 2: Stall until RX (ui_in[4]) falls to 0 (start bit)
-        encode_instr(OP_DELAY,     0,  13),    # 3: Wait 1.5 bit periods to center of Bit 0
+        encode_instr(OP_DELAY,     0,  12),    # 3: Exact 15-cycle offset to center of Bit 0
         encode_instr(OP_SHIFT_IN,  0,  0),     # 4: Sample RX LSB-first
         encode_instr(OP_DELAY,     0,  7),     # 5: Complete 10-cycle bit period
         encode_instr(OP_JMP,       1,  4),     # 6: Loop 8 data bits
@@ -305,12 +306,12 @@ async def test_5_autonomous_uart_echo(dut):
 
 @cocotb.test()
 async def test_6_ws2812_pulse_width_protocol(dut):
-    """Verify post-fabrication generality: emulate a timing-sensitive WS2812B-style PWM bitstream (0xB2 = 10110010)."""
+    """Verify post-fabrication generality: emulate a timing-sensitive WS2812B-style PWM bitstream."""
     clock = Clock(dut.clk, 20, unit="ns")
     cocotb.start_soon(clock.start())
     await reset_dut(dut)
 
-    # Encode 4 bits of WS2812B-like T0H (short high) / T1H (long high) pulses via cycle-accurate DELAY
+    # Encode 3 bits (1, 0, 1) of WS2812B-like T1H (8 cycles high) / T0H (3 cycles high) pulses via cycle-accurate DELAY
     ws_program = [
         encode_instr(OP_SET_OUT, 0, 0x00),  # 0: Low
         # Bit 1 (long high: 8 cycles high, 4 cycles low)
@@ -343,6 +344,10 @@ async def test_6_ws2812_pulse_width_protocol(dut):
             cur_high += 1
         elif cur_high > 0:
             high_durations.append(cur_high)
+            cur_high = 0
+
+    assert high_durations == [8, 3, 8], f"Pulse-width timing mismatch: expected [8, 3, 8], got {high_durations}"
+    dut._log.info("PASS: Test 6 Custom cycle-accurate pulse-width protocol verified")
             cur_high = 0
 
     assert high_durations == [8, 3, 8], f"Pulse-width timing mismatch: expected [8, 3, 8], got {high_durations}"
