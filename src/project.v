@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  *
  * Reprogrammable Cycle-Accurate Protocol Emulator ASIC (IHP 130nm)
+ * ISA v2: 64x16 IMEM, Push-Pull & Open-Drain Shift, RX-to-TX Echo, Nested Loops
  */
 
 `default_nettype none
@@ -25,8 +26,8 @@ module tt_um_jss08_protocol_emulator (
   wire       run_en    = ui_in[3];
   wire [3:0] proto_rx  = ui_in[7:4];
 
-  // Instruction Memory: 32 x 16-bit words
-  reg [15:0] imem [0:31];
+  // Instruction Memory: 64 x 16-bit words
+  reg [15:0] imem [0:63];
 
   // SPI Program Loader synchronizers & shift register
   reg [2:0]  sck_sync;
@@ -34,18 +35,19 @@ module tt_um_jss08_protocol_emulator (
   reg [1:0]  mosi_sync;
   reg [15:0] prog_sr;
   reg [3:0]  prog_bit_cnt;
-  reg [4:0]  prog_wr_addr;
+  reg [5:0]  prog_wr_addr;
 
   wire sck_rise = (sck_sync[2:1] == 2'b01);
   wire cs_fall  = (cs_sync[2:1]  == 2'b10);
   wire cs_low   = !cs_sync[1];
 
   // Execution Engine state
-  reg [4:0]  pc;
+  reg [5:0]  pc;
   reg [7:0]  delay_cnt;
   reg [7:0]  tx_sr;
   reg [7:0]  rx_sr;
   reg [3:0]  bit_cnt;
+  reg [3:0]  loop_cnt;
   reg [3:0]  tx_pins;
   reg [7:0]  io_out_reg;
   reg [7:0]  io_oe_reg;
@@ -60,6 +62,7 @@ module tt_um_jss08_protocol_emulator (
 
   wire [3:0]  rx_mux  = {uio_in[0], proto_rx[2:0]};
   wire        sel_pin = rx_mux[arg[1:0]];
+  wire        tx_bit  = arg[4] ? tx_sr[7] : tx_sr[0];
 
   integer i;
 
@@ -70,20 +73,21 @@ module tt_um_jss08_protocol_emulator (
       mosi_sync    <= 2'b00;
       prog_sr      <= 16'h0000;
       prog_bit_cnt <= 4'd0;
-      prog_wr_addr <= 5'd0;
+      prog_wr_addr <= 6'd0;
 
-      pc           <= 5'd0;
+      pc           <= 6'd0;
       delay_cnt    <= 8'd0;
       tx_sr        <= 8'h00;
       rx_sr        <= 8'h00;
       bit_cnt      <= 4'd0;
+      loop_cnt     <= 4'd0;
       tx_pins      <= 4'b1111; // Idle high for UART/SPI CS
       io_out_reg   <= 8'h00;
       io_oe_reg    <= 8'h00;
       irq_reg      <= 1'b0;
       err_reg      <= 1'b0;
 
-      for (i = 0; i < 32; i = i + 1) begin
+      for (i = 0; i < 64; i = i + 1) begin
         imem[i] <= 16'h0000;
       end
     end else begin
@@ -94,19 +98,20 @@ module tt_um_jss08_protocol_emulator (
 
       if (cs_fall) begin
         prog_bit_cnt <= 4'd0;
-        prog_wr_addr <= 5'd0;
+        prog_wr_addr <= 6'd0;
       end
 
       // Program Mode (prog_cs_n == 0)
       if (cs_low) begin
-        pc        <= 5'd0;
+        pc        <= 6'd0;
         delay_cnt <= 8'd0;
         irq_reg   <= 1'b0;
+        err_reg   <= 1'b0;
         if (sck_rise) begin
           prog_sr <= {prog_sr[14:0], mosi_sync[1]};
           if (prog_bit_cnt == 4'd15) begin
             imem[prog_wr_addr] <= {prog_sr[14:0], mosi_sync[1]};
-            prog_wr_addr       <= prog_wr_addr + 5'd1;
+            prog_wr_addr       <= prog_wr_addr + 6'd1;
             prog_bit_cnt       <= 4'd0;
           end else begin
             prog_bit_cnt <= prog_bit_cnt + 4'd1;
@@ -120,7 +125,7 @@ module tt_um_jss08_protocol_emulator (
           case (opcode)
             3'b000: begin // NOP / DELAY (imm + 1 cycles)
               delay_cnt <= imm;
-              pc        <= pc + 5'd1;
+              pc        <= pc + 6'd1;
             end
 
             3'b001: begin // SET_OUT (arg[3:0] = pin mask for tx_pins; 0000 = update all)
@@ -130,60 +135,98 @@ module tt_um_jss08_protocol_emulator (
                 tx_pins <= (tx_pins & ~arg[3:0]) | (imm[3:0] & arg[3:0]);
               end
               io_out_reg[3:0] <= imm[7:4];
-              pc              <= pc + 5'd1;
+              pc              <= pc + 6'd1;
             end
 
-            3'b010: begin // SET_OE
-              io_oe_reg <= imm;
-              pc        <= pc + 5'd1;
-            end
-
-            3'b011: begin // LOAD_TX
-              tx_sr   <= imm;
-              bit_cnt <= arg[3:0];
-              irq_reg <= arg[4];
-              pc      <= pc + 5'd1;
-            end
-
-            3'b100: begin // SHIFT_OUT (arg[4]=0: LSB first UART, 1: MSB first SPI/I2C)
-              if (arg[4]) begin
-                tx_pins[0] <= tx_sr[7];
-                tx_sr      <= {tx_sr[6:0], 1'b0};
+            3'b010: begin // SET_OE (arg[4]=0: all 8 bits, arg[4]=1: masked low nibble)
+              if (!arg[4]) begin
+                io_oe_reg <= imm;
               end else begin
-                tx_pins[0] <= tx_sr[0];
-                tx_sr      <= {1'b0, tx_sr[7:1]};
+                io_oe_reg[3:0] <= (io_oe_reg[3:0] & ~arg[3:0]) | (imm[3:0] & arg[3:0]);
+              end
+              pc <= pc + 6'd1;
+            end
+
+            3'b011: begin // LOAD_TX / MOV_RX_TX / SET_LOOP
+              if (arg[4]) begin
+                // MOV_RX_TX: copy received byte into tx_sr for autonomous echo/reply
+                tx_sr   <= rx_sr;
+                bit_cnt <= arg[3:0];
+              end else if (arg[3]) begin
+                // SET_LOOP: load outer byte-loop counter
+                loop_cnt <= imm[3:0];
+              end else begin
+                // LOAD_TX: load immediate byte and inner bit count
+                tx_sr   <= imm;
+                bit_cnt <= {1'b0, arg[2:0]} == 4'd0 ? 4'd8 : {1'b0, arg[2:0]};
+                if (arg[2:0] == 3'd0 && imm == 8'h00) bit_cnt <= 4'd8;
+              end
+              pc <= pc + 6'd1;
+            end
+
+            3'b100: begin // SHIFT_OUT (arg[4]: 0=LSB, 1=MSB; arg[3]: 0=push-pull uo_out[0], 1=open-drain uio_oe[0])
+              if (arg[3]) begin
+                io_oe_reg[0] <= ~tx_bit; // Open-drain SDA: drive low when tx_bit==0, release when 1
+              end else begin
+                tx_pins[0] <= tx_bit;
+              end
+              if (arg[4]) begin
+                tx_sr <= {tx_sr[6:0], 1'b0};
+              end else begin
+                tx_sr <= {1'b0, tx_sr[7:1]};
               end
               if (bit_cnt != 4'd0) bit_cnt <= bit_cnt - 4'd1;
-              pc <= pc + 5'd1;
+              pc <= pc + 6'd1;
             end
 
-            3'b101: begin // SHIFT_IN (arg[4]=0: LSB first, 1: MSB first)
+            3'b101: begin // SHIFT_IN (arg[4]: 0=LSB, 1=MSB; arg[1:0]=rx_mux pin; pulses irq_reg on last bit)
               if (arg[4]) begin
                 rx_sr <= {rx_sr[6:0], sel_pin};
               end else begin
                 rx_sr <= {sel_pin, rx_sr[7:1]};
               end
-              if (bit_cnt != 4'd0) bit_cnt <= bit_cnt - 4'd1;
-              pc <= pc + 5'd1;
-            end
-
-            3'b110: begin // WAIT_PIN: stall until sel_pin == arg[2]
-              if (sel_pin == arg[2]) begin
-                pc <= pc + 5'd1;
-              end
-            end
-
-            3'b111: begin // JMP (arg[0]=0: always, arg[0]=1: while bit_cnt != 0)
-              if (!arg[0] || (bit_cnt != 4'd0)) begin
-                pc <= imm[4:0];
+              if (bit_cnt == 4'd1) begin
+                irq_reg <= 1'b1; // Byte-ready strobe
               end else begin
-                pc <= pc + 5'd1;
+                irq_reg <= 1'b0;
               end
+              if (bit_cnt != 4'd0) bit_cnt <= bit_cnt - 4'd1;
+              pc <= pc + 6'd1;
+            end
+
+            3'b110: begin // WAIT_PIN (arg[4]=0) or CMP_RX (arg[4]=1: flag err_reg if rx_sr != imm)
+              if (arg[4]) begin
+                if (rx_sr != imm) err_reg <= 1'b1;
+                pc <= pc + 6'd1;
+              end else begin
+                if (sel_pin == arg[2]) begin
+                  pc <= pc + 6'd1;
+                end
+              end
+            end
+
+            3'b111: begin // JMP (arg[1:0]: 00=always, 01=while bit_cnt!=0, 10=while loop_cnt!=0)
+              case (arg[1:0])
+                2'b00: pc <= imm[5:0];
+                2'b01: begin
+                  if (bit_cnt != 4'd0) pc <= imm[5:0];
+                  else                 pc <= pc + 6'd1;
+                end
+                2'b10: begin
+                  if (loop_cnt != 4'd0) begin
+                    loop_cnt <= loop_cnt - 4'd1;
+                    pc       <= imm[5:0];
+                  end else begin
+                    pc <= pc + 6'd1;
+                  end
+                end
+                default: pc <= imm[5:0];
+              endcase
             end
 
             default: begin
               err_reg <= 1'b1;
-              pc      <= 5'd0;
+              pc      <= 6'd0;
             end
           endcase
         end
@@ -193,13 +236,13 @@ module tt_um_jss08_protocol_emulator (
 
   assign uo_out[3:0] = tx_pins;
   assign uo_out[4]   = run_en && cs_sync[1]; // status_busy
-  assign uo_out[5]   = err_reg;              // status_err
-  assign uo_out[6]   = irq_reg;              // irq_out
+  assign uo_out[5]   = err_reg;              // status_err (sticky mismatch/fault flag)
+  assign uo_out[6]   = irq_reg;              // rx_valid / irq_out
   assign uo_out[7]   = pc[0];                // dbg_tick
 
   assign uio_out = io_out_reg;
   assign uio_oe  = io_oe_reg;
 
-  wire _unused = &{ena, proto_rx[3], uio_in[7:1], rx_sr, 1'b0};
+  wire _unused = &{ena, proto_rx[3], uio_in[7:1], 1'b0};
 
 endmodule
