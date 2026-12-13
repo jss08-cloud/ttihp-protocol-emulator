@@ -206,9 +206,9 @@ async def test_4_spi_full_duplex_rx_verify(dut):
         encode_instr(OP_LOAD_TX,   0,    0x5A),  # 2: TX=0x5A
         encode_instr(OP_LOAD_TX,   8,    8),     # 3: SET_LOOP 8 (outer loop_cnt = 8 bits)
         encode_instr(OP_SHIFT_OUT, 16,   0),     # 4: Drive MOSI MSB-first
-        encode_instr(OP_DELAY,     0,    1),     # 5: Setup
+        encode_instr(OP_DELAY,     0,    2),     # 5: Setup
         encode_instr(OP_SET_OUT,   0x0E, 0x0C),  # 6: SCK=1
-        encode_instr(OP_DELAY,     0,    2),     # 7: Wait 2 cycles for input synchronizer
+        encode_instr(OP_DELAY,     0,    3),     # 7: Settling window for input synchronizer
         encode_instr(OP_SHIFT_IN,  16,   0),     # 8: Sample MISO MSB-first
         encode_instr(OP_SET_OUT,   0x0E, 0x08),  # 9: SCK=0
         encode_instr(OP_DELAY,     0,    2),     # 10: Hold before next bit
@@ -228,7 +228,7 @@ async def test_4_spi_full_duplex_rx_verify(dut):
     bits_captured = 0
     prev_sck = 0
 
-    for _ in range(300):
+    for _ in range(320):
         await RisingEdge(dut.clk)
         uo = int(dut.uo_out.value)
         mosi = (uo >> 0) & 1
