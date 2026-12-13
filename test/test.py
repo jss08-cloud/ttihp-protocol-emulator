@@ -208,12 +208,14 @@ async def test_4_spi_full_duplex_rx_verify(dut):
         encode_instr(OP_SHIFT_OUT, 16,   0),     # 4: Drive MOSI MSB-first
         encode_instr(OP_DELAY,     0,    1),     # 5: Setup
         encode_instr(OP_SET_OUT,   0x0E, 0x0C),  # 6: SCK=1
-        encode_instr(OP_SHIFT_IN,  16,   0),     # 7: Sample MISO MSB-first
-        encode_instr(OP_SET_OUT,   0x0E, 0x08),  # 8: SCK=0
-        encode_instr(OP_JMP,       2,    4),     # 9: JMP_LOOP (loop 8 full-duplex bits)
-        encode_instr(OP_SET_OUT,   0,    0x0B),  # 10: CS_N=1
-        encode_instr(OP_WAIT_PIN,  16,   0x3C),  # 11: CMP_RX: assert err_reg if rx_sr != 0x3C
-        encode_instr(OP_JMP,       0,    12),    # 12: Halt
+        encode_instr(OP_DELAY,     0,    2),     # 7: Wait 2 cycles for input synchronizer
+        encode_instr(OP_SHIFT_IN,  16,   0),     # 8: Sample MISO MSB-first
+        encode_instr(OP_SET_OUT,   0x0E, 0x08),  # 9: SCK=0
+        encode_instr(OP_DELAY,     0,    2),     # 10: Hold before next bit
+        encode_instr(OP_JMP,       2,    4),     # 11: JMP_LOOP (loop 8 full-duplex bits)
+        encode_instr(OP_SET_OUT,   0,    0x0B),  # 12: CS_N=1
+        encode_instr(OP_WAIT_PIN,  16,   0x3C),  # 13: CMP_RX: assert err_reg if rx_sr != 0x3C
+        encode_instr(OP_JMP,       0,    14),    # 14: Halt
     ]
 
     await load_program(dut, spi_duplex_program)
@@ -226,7 +228,7 @@ async def test_4_spi_full_duplex_rx_verify(dut):
     bits_captured = 0
     prev_sck = 0
 
-    for _ in range(250):
+    for _ in range(300):
         await RisingEdge(dut.clk)
         uo = int(dut.uo_out.value)
         mosi = (uo >> 0) & 1
