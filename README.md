@@ -1,42 +1,22 @@
-![](../../workflows/gds/badge.svg) ![](../../workflows/docs/badge.svg) ![](../../workflows/test/badge.svg) ![](../../workflows/fpga/badge.svg)
+# ttihp-protocol-emulator
 
-# Tiny Tapeout Verilog Project Template
+**Cycle-Accurate Reprogrammable Protocol Emulator ASIC (IHP 130nm CMOS5L)**  
+*Entry for the Jane Street × Tiny Tapeout Protocol Emulator ASIC Competition (`TTIHP27a` / March 2027 CMOS5L Shuttle)*
 
-- [Read the documentation for project](docs/info.md)
+[![docs](../../actions/workflows/docs.yaml/badge.svg)](../../actions/workflows/docs.yaml)
+[![test](../../actions/workflows/test.yaml/badge.svg)](../../actions/workflows/test.yaml)
+[![gds](../../actions/workflows/gds.yaml/badge.svg)](../../actions/workflows/gds.yaml)
 
-## What is Tiny Tapeout?
+## Overview
+`ttihp-protocol-emulator` is a deterministic, software-reprogrammable serial protocol engine built for Tiny Tapeout on **IHP 130nm CMOS5L** (8×4 tile allocation). Instead of fixed UART/SPI/I2C peripherals, it executes a **16-bit cycle-accurate instruction set (ISA v2)** from an internal **64 × 16-bit instruction memory (`imem`)**, enabling post-fabrication synthesis and hardware verification of both standard and custom timing-critical wire protocols.
 
-Tiny Tapeout is an educational project that aims to make it easier and cheaper than ever to get your digital and analog designs manufactured on a real chip.
+## Repository Structure
+- `src/project.v` — Synthesizable Verilog RTL implementing the SPI instruction loader, 64×16-bit `imem`, dual push-pull/open-drain datapath, RX capture/comparison engine, and nested loop controller.
+- `tools/asm.py` — Zero-dependency Python assembler & Tiny Tapeout RP2350 MicroPython loader generator.
+- `examples/` — Ready-to-assemble firmware for UART 8N1 echo (`uart_echo.asm`), full-duplex SPI Mode 0 (`spi_master.asm`), open-drain I2C (`i2c_write.asm`), and WS2812B pulse-width modulation (`ws2812.asm`).
+- `test/test.py` — Automated cocotb verification suite covering RTL and gate-level (`GL=1`) timing checks.
+- `docs/info.md` — Full ISA v2 encoding reference, pinout map, bring-up guide, and AI usage disclosure.
 
-To learn more and get started, visit https://tinytapeout.com.
-
-## Set up your Verilog project
-
-1. Add your Verilog files to the `src` folder.
-2. Edit the [info.yaml](info.yaml) and update information about your project, paying special attention to the `source_files` and `top_module` properties. If you are upgrading an existing Tiny Tapeout project, check out our [online info.yaml migration tool](https://tinytapeout.github.io/tt-yaml-upgrade-tool/).
-3. Edit [docs/info.md](docs/info.md) and add a description of your project.
-4. Adapt the testbench to your design. See [test/README.md](test/README.md) for more information.
-
-The GitHub action will automatically build the ASIC files using [LibreLane](https://www.zerotoasiccourse.com/terminology/librelane/).
-
-## Enable GitHub actions to build the results page
-
-- [Enabling GitHub Pages](https://tinytapeout.com/faq/#my-github-action-is-failing-on-the-pages-part)
-
-## Resources
-
-- [FAQ](https://tinytapeout.com/faq/)
-- [Digital design lessons](https://tinytapeout.com/digital_design/)
-- [Learn how semiconductors work](https://tinytapeout.com/siliwiz/)
-- [Join the community](https://tinytapeout.com/discord)
-- [Build your design locally](https://www.tinytapeout.com/guides/local-hardening/)
-
-## What next?
-
-- [Submit your design to the next shuttle](https://app.tinytapeout.com/).
-- Edit [this README](README.md) and explain your design, how it works, and how to test it.
-- Share your project on your social network of choice:
-  - LinkedIn [#tinytapeout](https://www.linkedin.com/search/results/content/?keywords=%23tinytapeout) [@TinyTapeout](https://www.linkedin.com/company/100708654/)
-  - Mastodon [#tinytapeout](https://chaos.social/tags/tinytapeout) [@matthewvenn](https://chaos.social/@matthewvenn)
-  - X (formerly Twitter) [#tinytapeout](https://twitter.com/hashtag/tinytapeout) [@tinytapeout](https://twitter.com/tinytapeout)
-  - Bluesky [@tinytapeout.com](https://bsky.app/profile/tinytapeout.com)
+## Quickstart: Assemble Firmware
+```bash
+python tools/asm.py examples/uart_echo.asm --format micropython -o load_uart.py
