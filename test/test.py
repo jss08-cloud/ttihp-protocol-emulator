@@ -177,14 +177,14 @@ async def test_3_i2c_open_drain_byte_frame(dut):
             saw_start = True
         elif prev_scl == 1 and scl == 1 and prev_sda == 0 and sda == 1:
             saw_stop = True
-        elif prev_scl == 0 and scl == 1 and saw_start and not saw_stop:
+        elif prev_scl == 0 and scl == 1 and saw_start and not saw_stop and len(sampled_bits) < 9:
             sampled_bits.append(sda)
 
         prev_sda, prev_scl = sda, scl
 
     assert saw_start, "Failed to detect I2C START"
     assert saw_stop, "Failed to detect I2C STOP"
-    assert len(sampled_bits) >= 9, f"Expected at least 8 data + 1 ACK clocks, got {len(sampled_bits)}: {sampled_bits}"
+    assert len(sampled_bits) == 9, f"Expected 8 data + 1 ACK clocks, got {len(sampled_bits)}: {sampled_bits}"
     rx_byte = 0
     for b in sampled_bits[:8]:
         rx_byte = (rx_byte << 1) | b
@@ -329,7 +329,7 @@ async def test_6_ws2812_pulse_width_protocol(dut):
 
     await load_program(dut, ws_program)
     dut.ui_in.value = 0b0000_1100
-    await ClockCycles(dut.clk, 3)  # Skip initial reset-high cycle after sync
+    await ClockCycles(dut.clk, 4)  # Clear initial reset-high state before measuring pulses
 
     high_durations = []
     cur_high = 0
