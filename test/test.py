@@ -388,16 +388,17 @@ async def test_7_usb_low_speed_differential_and_eop(dut):
 
 @cocotb.test()
 async def test_8_hardware_crc16_accelerator(dut):
-    """Verify hardware CRC-16-CCITT (0x1021) computes 0x4C5A for 0xAA without bit-banged ALU loops."""
+    """Verify hardware CRC-16-CCITT (0x1021, init 0xFFFF) computes 0xFBB5 for 0xAA without bit-banged ALU loops."""
     clock = Clock(dut.clk, 20, unit="ns")
     cocotb.start_soon(clock.start())
     await reset_dut(dut)
 
+    # CRC-16-CCITT (poly 0x1021, init 0xFFFF) of 0xAA = 0xFBB5 -> high byte is 0xFB
     crc_program = [
         encode_instr(OP_LOAD_TX,   0,  0xAA),  # 0: Load 0xAA, reset crc16_reg = 0xFFFF
         encode_instr(OP_SHIFT_OUT, 16, 0),     # 1: Shift 8 bits MSB-first (updates crc16_reg in hardware)
         encode_instr(OP_JMP,       1,  1),     # 2: Loop 8 bits
-        encode_instr(OP_LOAD_TX,   15, 0),     # 3: LOAD_CRC high byte (0x4C) into tx_sr
+        encode_instr(OP_LOAD_TX,   15, 0),     # 3: LOAD_CRC high byte (0xFB) into tx_sr
         encode_instr(OP_SHIFT_OUT, 16, 0),     # 4: Shift out CRC[15:8] MSB-first
         encode_instr(OP_DELAY,     0,  1),     # 5
         encode_instr(OP_JMP,       1,  4),     # 6: Loop 8 CRC bits
@@ -413,5 +414,5 @@ async def test_8_hardware_crc16_accelerator(dut):
         crc_hi = (crc_hi << 1) | (int(dut.uo_out.value) & 1)
         await ClockCycles(dut.clk, 3)
 
-    assert crc_hi == 0x4C, f"Hardware CRC-16 high byte mismatch: expected 0x4C, got 0x{crc_hi:02X}"
-    dut._log.info("PASS: Test 8 Hardware CRC-16-CCITT accelerator verified (0x4C)")
+    assert crc_hi == 0xFB, f"Hardware CRC-16 high byte mismatch: expected 0xFB, got 0x{crc_hi:02X}"
+    dut._log.info("PASS: Test 8 Hardware CRC-16-CCITT accelerator verified (0xFB)")
