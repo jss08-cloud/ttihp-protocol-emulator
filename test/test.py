@@ -10,11 +10,11 @@ def encode_instr(opcode: int, arg: int, imm: int) -> int:
     return ((opcode & 0x7) << 13) | ((arg & 0x1F) << 8) | (imm & 0xFF)
 
 
-# Opcode definitions matching src/project.v (ISA v2)
+# Opcode definitions matching src/project.v (ISA v3)
 OP_DELAY     = 0b000
 OP_SET_OUT   = 0b001
-OP_SET_OE    = 0b010
-OP_LOAD_TX   = 0b011  # arg=0: load tx_sr & bit_cnt=8; arg=8: set loop_cnt; arg=16+n: MOV_RX_TX
+OP_SET_OE    = 0b010  # arg=24: set diff_mode=imm[0]
+OP_LOAD_TX   = 0b011  # arg=0: load tx_sr & reset CRC16; arg=8: set loop_cnt; arg=15: load CRC16 byte; arg=16+n: MOV_RX_TX
 OP_SHIFT_OUT = 0b100  # arg[4]: 0=LSB, 1=MSB; arg[3]: 0=push-pull uo_out[0], 1=open-drain uio_oe[0]
 OP_SHIFT_IN  = 0b101  # arg[4]: 0=LSB, 1=MSB; arg[1:0]: rx_mux pin
 OP_WAIT_PIN  = 0b110  # arg[4]=0: wait sel_pin==arg[2]; arg[4]=1: CMP_RX (err_reg=1 if rx_sr!=imm)
@@ -32,7 +32,7 @@ async def reset_dut(dut):
 
 
 async def load_program(dut, program_words):
-    """Stream 16-bit instructions into imem over SPI (ui_in[0]=sck, ui_in[1]=mosi, ui_in[2]=cs_n)."""
+    """Stream 16-bit instructions into 256x16 imem over SPI (ui_in[0]=sck, ui_in[1]=mosi, ui_in[2]=cs_n)."""
     dut.ui_in.value = 0b0000_0000  # prog_cs_n = 0, run_en = 0
     await ClockCycles(dut.clk, 5)
 
@@ -72,7 +72,7 @@ async def test_1_uart_tx_program(dut):
     ]
 
     await load_program(dut, uart_program)
-    dut.ui_in.value = 0b0000_1100  # prog_cs_n = 1, run_en = 1
+    dut.ui_in.value = 0b0000_1100
 
     await ClockCycles(dut.clk, 19)
     sampled_bits = []
@@ -204,7 +204,7 @@ async def test_4_spi_full_duplex_rx_verify(dut):
         encode_instr(OP_SET_OUT,   0,    0x0B),  # 0: CS_N=1, SCK=0
         encode_instr(OP_SET_OUT,   0,    0x09),  # 1: CS_N=0
         encode_instr(OP_LOAD_TX,   0,    0x5A),  # 2: TX=0x5A
-        encode_instr(OP_LOAD_TX,   8,    7),     # 3: SET_LOOP 8 (outer loop_cnt = 8 bits)
+        encode_instr(OP_LOAD_TX,   8,    7),     # 3: SET_LOOP 7 (do-while runs 7+1 = 8 full-duplex bits)
         encode_instr(OP_SHIFT_OUT, 16,   0),     # 4: Drive MOSI MSB-first
         encode_instr(OP_DELAY,     0,    2),     # 5: Setup
         encode_instr(OP_SET_OUT,   0x0E, 0x0C),  # 6: SCK=1
@@ -212,7 +212,7 @@ async def test_4_spi_full_duplex_rx_verify(dut):
         encode_instr(OP_SHIFT_IN,  16,   0),     # 8: Sample MISO MSB-first
         encode_instr(OP_SET_OUT,   0x0E, 0x08),  # 9: SCK=0
         encode_instr(OP_DELAY,     0,    2),     # 10: Hold before next bit
-        encode_instr(OP_JMP,       2,    4),     # 11: JMP_LOOP (loop 8 full-duplex bits)
+        encode_instr(OP_JMP,       2,    4),     # 11: JMP_LOOP (runs while loop_cnt != 0, then exits on 0)
         encode_instr(OP_SET_OUT,   0,    0x0B),  # 12: CS_N=1
         encode_instr(OP_WAIT_PIN,  16,   0x3C),  # 13: CMP_RX: assert err_reg if rx_sr != 0x3C
         encode_instr(OP_JMP,       0,    14),    # 14: Halt
@@ -328,7 +328,7 @@ async def test_6_ws2812_pulse_width_protocol(dut):
 
     await load_program(dut, ws_program)
     dut.ui_in.value = 0b0000_1100
-    await ClockCycles(dut.clk, 2)  # Clear initial reset-high state before measuring pulses
+    await ClockCycles(dut.clk, 2)
 
     high_durations = []
     cur_high = 0
@@ -343,3 +343,75 @@ async def test_6_ws2812_pulse_width_protocol(dut):
 
     assert high_durations == [8, 3, 8], f"Pulse-width timing mismatch: expected [8, 3, 8], got {high_durations}"
     dut._log.info("PASS: Test 6 Custom cycle-accurate pulse-width protocol verified")
+
+
+@cocotb.test()
+async def test_7_usb_low_speed_differential_and_eop(dut):
+    """Verify USB Low-Speed differential D+/D- (uo_out[0]/uo_out[1]) SYNC + SE0 End-of-Packet."""
+    clock = Clock(dut.clk, 20, unit="ns")
+    cocotb.start_soon(clock.start())
+    await reset_dut(dut)
+
+    usb_program = [
+        encode_instr(OP_SET_OUT,   0,  0x00),  # 0: D+=0 (J state)
+        encode_instr(OP_SET_OE,    24, 0x01),  # 1: Enable hardware differential PHY (uo_out[1] = ~uo_out[0])
+        encode_instr(OP_LOAD_TX,   0,  0xAA),  # 2: USB SYNC K-J-K-J-K-J-K-K pattern
+        encode_instr(OP_SHIFT_OUT, 16, 0),     # 3: Shift bit onto D+/D-
+        encode_instr(OP_DELAY,     0,  6),     # 4: 8-cycle USB bit period
+        encode_instr(OP_JMP,       1,  3),     # 5: Loop 8 bits
+        encode_instr(OP_SET_OE,    24, 0x00),  # 6: Disable differential mode for SE0
+        encode_instr(OP_SET_OUT,   0,  0x00),  # 7: SE0 (D+=0, D-=0)
+        encode_instr(OP_DELAY,     0,  15),    # 8: 2 bit times SE0
+        encode_instr(OP_SET_OUT,   0,  0x02),  # 9: Return to J (D+=0, D-=1)
+        encode_instr(OP_JMP,       0,  10),    # 10: Halt
+    ]
+
+    await load_program(dut, usb_program)
+    dut.ui_in.value = 0b0000_1100
+
+    saw_differential = False
+    saw_se0 = False
+    for _ in range(130):
+        await RisingEdge(dut.clk)
+        uo = int(dut.uo_out.value)
+        dp = (uo >> 0) & 1
+        dm = (uo >> 1) & 1
+        if dp == 1 and dm == 0:
+            saw_differential = True
+        if saw_differential and dp == 0 and dm == 0:
+            saw_se0 = True
+
+    assert saw_differential, "Never observed differential K state (D+=1, D-=0)"
+    assert saw_se0, "Never observed USB SE0 End-of-Packet state (D+=0, D-=0)"
+    dut._log.info("PASS: Test 7 USB Low-Speed differential D+/D- & SE0 EOP verified")
+
+
+@cocotb.test()
+async def test_8_hardware_crc16_accelerator(dut):
+    """Verify hardware CRC-16-CCITT (0x1021) computes 0x4C5A for 0xAA without bit-banged ALU loops."""
+    clock = Clock(dut.clk, 20, unit="ns")
+    cocotb.start_soon(clock.start())
+    await reset_dut(dut)
+
+    crc_program = [
+        encode_instr(OP_LOAD_TX,   0,  0xAA),  # 0: Load 0xAA, reset crc16_reg = 0xFFFF
+        encode_instr(OP_SHIFT_OUT, 16, 0),     # 1: Shift 8 bits MSB-first (updates crc16_reg in hardware)
+        encode_instr(OP_JMP,       1,  1),     # 2: Loop 8 bits
+        encode_instr(OP_LOAD_TX,   15, 0),     # 3: LOAD_CRC high byte (0x4C) into tx_sr
+        encode_instr(OP_SHIFT_OUT, 16, 0),     # 4: Shift out CRC[15:8] MSB-first
+        encode_instr(OP_DELAY,     0,  1),     # 5
+        encode_instr(OP_JMP,       1,  4),     # 6: Loop 8 CRC bits
+        encode_instr(OP_JMP,       0,  7),     # 7: Halt
+    ]
+
+    await load_program(dut, crc_program)
+    dut.ui_in.value = 0b0000_1100
+
+    await ClockCycles(dut.clk, 22)
+    crc_hi = 0
+    for _ in range(8):
+        crc_hi = (crc_hi << 1) | (int(dut.uo_out.value) & 1)
+        await ClockCycles(dut.clk, 3)
+
+    assert crc_hi == 0x4C, f"Hardware CRC-16 high byte mismatch: expected 0x4C, got 0x{crc_hi:02X}"
+    dut._log.info("PASS: Test 8 Hardware CRC-16-CCITT accelerator verified (0x4C)")
