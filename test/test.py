@@ -204,7 +204,7 @@ async def test_4_spi_full_duplex_rx_verify(dut):
         encode_instr(OP_SET_OUT,   0,    0x0B),  # 0: CS_N=1, SCK=0
         encode_instr(OP_SET_OUT,   0,    0x09),  # 1: CS_N=0
         encode_instr(OP_LOAD_TX,   0,    0x5A),  # 2: TX=0x5A
-        encode_instr(OP_LOAD_TX,   8,    8),     # 3: SET_LOOP 8 (outer loop_cnt = 8 bits)
+        encode_instr(OP_LOAD_TX,   8,    7),     # 3: SET_LOOP 8 (outer loop_cnt = 8 bits)
         encode_instr(OP_SHIFT_OUT, 16,   0),     # 4: Drive MOSI MSB-first
         encode_instr(OP_DELAY,     0,    2),     # 5: Setup
         encode_instr(OP_SET_OUT,   0x0E, 0x0C),  # 6: SCK=1
