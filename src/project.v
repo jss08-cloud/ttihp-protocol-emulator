@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  *
  * Reprogrammable Cycle-Accurate Protocol Emulator ASIC (IHP 130nm, 8x4 Tiles)
- * ISA v3: 256x16 IMEM, Push-Pull/Open-Drain/Differential PHY, Hardware CRC-16, RX Echo
+ * ISA v3: 128x16 IMEM, Push-Pull/Open-Drain/Differential PHY, Hardware CRC-16, RX Echo
  */
 
 `default_nettype none
@@ -26,16 +26,16 @@ module tt_um_jss08_protocol_emulator (
   wire       run_en    = ui_in[3];
   wire [3:0] proto_rx  = ui_in[7:4];
 
-  // Instruction Memory: 256 x 16-bit words (utilizes 8x4 tile allocation)
-  reg [15:0] imem [0:255];
+  // Instruction Memory: 128 x 16-bit words (2,048 FFs for clean 8x4 OpenROAD routing)
+  reg [15:0] imem [0:127];
 
   // SPI Program Loader synchronizers & shift register
   reg [2:0]  sck_sync;
   reg [2:0]  cs_sync;
   reg [1:0]  mosi_sync;
-  reg [15:0] prog_sr;
+  reg [14:0] prog_sr;
   reg [3:0]  prog_bit_cnt;
-  reg [7:0]  prog_wr_addr;
+  reg [6:0]  prog_wr_addr;
 
   wire sck_rise = (sck_sync[2:1] == 2'b01);
   wire cs_fall  = (cs_sync[2:1]  == 2'b10);
@@ -57,7 +57,7 @@ module tt_um_jss08_protocol_emulator (
   reg        err_reg;
 
   // Decode current instruction
-  wire [15:0] instr  = imem[pc];
+  wire [15:0] instr  = imem[pc[6:0]];
   wire [2:0]  opcode = instr[15:13];
   wire [4:0]  arg    = instr[12:8];
   wire [7:0]  imm    = instr[7:0];
@@ -77,9 +77,9 @@ module tt_um_jss08_protocol_emulator (
       sck_sync     <= 3'b000;
       cs_sync      <= 3'b111;
       mosi_sync    <= 2'b00;
-      prog_sr      <= 16'h0000;
+      prog_sr      <= 15'h0000;
       prog_bit_cnt <= 4'd0;
-      prog_wr_addr <= 8'd0;
+      prog_wr_addr <= 7'd0;
 
       pc           <= 8'd0;
       delay_cnt    <= 8'd0;
@@ -95,7 +95,7 @@ module tt_um_jss08_protocol_emulator (
       irq_reg      <= 1'b0;
       err_reg      <= 1'b0;
 
-      for (i = 0; i < 256; i = i + 1) begin
+      for (i = 0; i < 128; i = i + 1) begin
         imem[i] <= 16'h0000;
       end
     end else begin
@@ -106,7 +106,7 @@ module tt_um_jss08_protocol_emulator (
 
       if (cs_fall) begin
         prog_bit_cnt <= 4'd0;
-        prog_wr_addr <= 8'd0;
+        prog_wr_addr <= 7'd0;
       end
 
       // Program Mode (prog_cs_n == 0)
@@ -118,12 +118,12 @@ module tt_um_jss08_protocol_emulator (
         irq_reg   <= 1'b0;
         err_reg   <= 1'b0;
         if (sck_rise) begin
-          prog_sr <= {prog_sr[14:0], mosi_sync[1]};
           if (prog_bit_cnt == 4'd15) begin
-            imem[prog_wr_addr] <= {prog_sr[14:0], mosi_sync[1]};
-            prog_wr_addr       <= prog_wr_addr + 8'd1;
+            imem[prog_wr_addr] <= {prog_sr, mosi_sync[1]};
+            prog_wr_addr       <= prog_wr_addr + 7'd1;
             prog_bit_cnt       <= 4'd0;
           end else begin
+            prog_sr      <= {prog_sr[13:0], mosi_sync[1]};
             prog_bit_cnt <= prog_bit_cnt + 4'd1;
           end
         end
