@@ -12,7 +12,7 @@ smaller than 512 kb, and one of the supported formats (png, jpg, jpeg, gif, svg,
 
 Rather than hardwiring fixed UART, SPI, or I2C peripherals—or relying on a general-purpose microcontroller whose interrupt latency and multi-cycle branches introduce timing jitter—this chip implements a **deterministic single-cycle 16-bit VLIW/bit-stream instruction engine (ISA v3)** paired with dedicated hardware protocol accelerators:
 
-1. **256 × 16-bit On-Chip Instruction Memory (`imem`):** Loaded serially at boot or runtime via a 3-wire SPI configuration port (`prog_sck`, `prog_mosi`, `prog_cs_n`), storing up to 128 instructions so complete multi-packet USB frames, 10BASE-T Ethernet preambles + payloads, and multi-device I2C transactions execute autonomously without host intervention.
+1. **256 × 16-bit On-Chip Instruction Memory (`imem`):** Loaded serially at boot or runtime via a 3-wire SPI configuration port (`prog_sck`, `prog_mosi`, `prog_cs_n`), storing up to 256 instructions so complete multi-packet USB frames, 10BASE-T Ethernet preambles + payloads, and multi-device I2C transactions execute autonomously without host intervention.
 2. **Zero-Jitter Cycle-Accurate Execution:** Every instruction executes in **1 clock cycle** (`20 ns` at 50 MHz, `16.7 ns` at 60 MHz), and `DELAY` stalls for an exact `imm + 1` cycles—enabling sub-20 ns edge placement for protocols like WS2812B LEDs, 1-Wire, and USB Low-Speed (`1.5 Mbps`).
 3. **Triple-Mode Configurable PHY:**
    - **Push-Pull Mode (`uo_out[3:0]`):** High-speed SPI Mode 0–3, UART, and Manchester encoding.
@@ -37,8 +37,8 @@ Rather than hardwiring fixed UART, SPI, or I2C peripherals—or relying on a gen
 
 | Protocol | Line Rate / Timing | PHY Mode | Hardware Features Used |
 | :--- | :--- | :--- | :--- |
-| **USB Low-Speed** | 1.5 Mbps (`8` cycles/bit @ 12 MHz) | Differential `D+`/`D-` + `SE0` | Hardware `diff_mode`, MSB `SHIFT_OUT`, `SE0` EOP |
-| **10BASE-T Ethernet** | 10 Mbps Manchester (`5` cycles/bit @ 50 MHz) | Differential `TX+`/`TX-` | Hardware `diff_mode` + CRC-16/32 framing |
+| **USB Low-Speed** | 1.5 Mbps (`8` cycles/bit @ 12 MHz, ~`33` cycles/bit @ 50 MHz) | Differential `D+`/`D-` + `SE0` | Hardware `diff_mode`, MSB `SHIFT_OUT`, `SE0` EOP |
+| **10BASE-T Ethernet** | 10 Mbps Manchester (`5` cycles/bit @ 50 MHz) | Differential `TX+`/`TX-` | Hardware `diff_mode` + CRC-16 framing (or software-assisted CRC-32) |
 | **UART (8N1)** | Configurable (e.g., 115.2 kbps – 5 Mbps) | Push-Pull `TX` / `RX` | `WAIT_PIN` start-bit sync + `MOV_RX_TX` hardware echo |
 | **SPI Master (Mode 0–3)** | Up to 12.5 Mbps full-duplex | Push-Pull `MOSI`, `SCK`, `CS_N` | Simultaneous `SHIFT_OUT` + `SHIFT_IN` + `CMP_RX` |
 | **I2C Master** | 100 kHz – 1 MHz Fast-Mode+ | Open-Drain `SDA`, `SCL` | High-Z `uio_oe` `START`, 9th-clock `ACK` release, `STOP` |
