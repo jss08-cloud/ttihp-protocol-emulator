@@ -19,12 +19,16 @@ module tt_um_jss08_protocol_emulator (
     input  wire       rst_n     // active-low reset
 );
 
-  // Pin assignments
-  wire       prog_sck  = ui_in[0];
-  wire       prog_mosi = ui_in[1];
-  wire       prog_cs_n = ui_in[2];
-  wire       run_en    = ui_in[3];
-  wire [3:0] proto_rx  = ui_in[7:4];
+  // Two-flop synchronizers for asynchronous external input buses.
+  reg [7:0] ui_sync1, ui_sync2;
+  reg [7:0] uio_sync1, uio_sync2;
+
+  // Pin assignments use only synchronized inputs.
+  wire       prog_sck  = ui_sync2[0];
+  wire       prog_mosi = ui_sync2[1];
+  wire       prog_cs_n = ui_sync2[2];
+  wire       run_en    = ui_sync2[3];
+  wire [3:0] proto_rx  = ui_sync2[7:4];
 
   // Instruction Memory: 128 x 16-bit words (2,048 FFs for clean 8x4 OpenROAD routing)
   reg [15:0] imem [0:127];
@@ -62,7 +66,7 @@ module tt_um_jss08_protocol_emulator (
   wire [4:0]  arg    = instr[12:8];
   wire [7:0]  imm    = instr[7:0];
 
-  wire [3:0]  rx_mux  = {uio_in[0], proto_rx[2:0]};
+  wire [3:0]  rx_mux  = {uio_sync2[0], proto_rx[2:0]};
   wire        sel_pin = rx_mux[arg[1:0]];
   wire        tx_bit  = arg[4] ? tx_sr[7] : tx_sr[0];
 
@@ -74,6 +78,10 @@ module tt_um_jss08_protocol_emulator (
 
   always @(posedge clk or negedge rst_n) begin
     if (!rst_n) begin
+      ui_sync1    <= 8'h00;
+      ui_sync2    <= 8'h00;
+      uio_sync1   <= 8'h00;
+      uio_sync2   <= 8'h00;
       sck_sync     <= 3'b000;
       cs_sync      <= 3'b111;
       mosi_sync    <= 2'b00;
@@ -99,6 +107,12 @@ module tt_um_jss08_protocol_emulator (
         imem[i] <= 16'h0000;
       end
     end else begin
+      // Two consecutive clock stages isolate asynchronous input pins.
+      ui_sync1  <= ui_in;
+      ui_sync2  <= ui_sync1;
+      uio_sync1 <= uio_in;
+      uio_sync2 <= uio_sync1;
+
       // Synchronize async SPI loader inputs
       sck_sync  <= {sck_sync[1:0], prog_sck};
       cs_sync   <= {cs_sync[1:0], prog_cs_n};
@@ -272,6 +286,6 @@ module tt_um_jss08_protocol_emulator (
   assign uio_out = io_out_reg;
   assign uio_oe  = io_oe_reg;
 
-  wire _unused = &{ena, proto_rx[3], uio_in[7:1], 1'b0};
+  wire _unused = &{ena, proto_rx[3], uio_sync2[7:1], 1'b0};
 
 endmodule
