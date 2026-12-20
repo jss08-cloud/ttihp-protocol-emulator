@@ -74,7 +74,7 @@ async def test_1_uart_tx_program(dut):
     await load_program(dut, uart_program)
     dut.ui_in.value = 0b0000_1100
 
-    await ClockCycles(dut.clk, 19)
+    await ClockCycles(dut.clk, 21)  # +2 cycles for ui_in synchronizer latency
     sampled_bits = []
     for _ in range(10):
         sampled_bits.append(int(dut.uo_out.value) & 1)
@@ -278,7 +278,7 @@ async def test_5_autonomous_uart_echo(dut):
 
     await load_program(dut, echo_program)
     dut.ui_in.value = 0b0001_1100  # run_en=1, RX idle high (ui_in[4]=1)
-    await ClockCycles(dut.clk, 10)
+    await ClockCycles(dut.clk, 12)  # +2 cycles for synchronized run_en
 
     rx_frame = [0] + [(0xC3 >> i) & 1 for i in range(8)] + [1]
     for bit in rx_frame:
@@ -328,7 +328,7 @@ async def test_6_ws2812_pulse_width_protocol(dut):
 
     await load_program(dut, ws_program)
     dut.ui_in.value = 0b0000_1100
-    await ClockCycles(dut.clk, 2)
+    await ClockCycles(dut.clk, 4)  # +2 cycles for ui_in synchronizer latency
 
     high_durations = []
     cur_high = 0
@@ -408,7 +408,7 @@ async def test_8_hardware_crc16_accelerator(dut):
     await load_program(dut, crc_program)
     dut.ui_in.value = 0b0000_1100
 
-    await ClockCycles(dut.clk, 22)
+    await ClockCycles(dut.clk, 24)  # +2 cycles for ui_in synchronizer latency
     crc_hi = 0
     for _ in range(8):
         crc_hi = (crc_hi << 1) | (int(dut.uo_out.value) & 1)
