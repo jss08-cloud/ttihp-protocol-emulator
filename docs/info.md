@@ -12,7 +12,7 @@ smaller than 512 kb, and one of the supported formats (png, jpg, jpeg, gif, svg,
 
 Rather than hardwiring fixed UART, SPI, or I2C peripherals—or relying on a general-purpose microcontroller whose interrupt latency and multi-cycle branches introduce timing jitter—this chip implements a **deterministic single-cycle 16-bit VLIW/bit-stream instruction engine (ISA v3)** paired with dedicated hardware protocol accelerators:
 
-1. **256 × 16-bit On-Chip Instruction Memory (`imem`):** Loaded serially at boot or runtime via a 3-wire SPI configuration port (`prog_sck`, `prog_mosi`, `prog_cs_n`), storing up to 256 instructions so complete multi-packet USB frames, 10BASE-T Ethernet preambles + payloads, and multi-device I2C transactions execute autonomously without host intervention.
+1. **128 × 16-bit On-Chip Instruction Memory (`imem`):** Loaded serially at boot or runtime via a 3-wire SPI configuration port (`prog_sck`, `prog_mosi`, `prog_cs_n`), storing up to 128 instructions so complete multi-packet USB frames, 10BASE-T Ethernet preambles + payloads, and multi-device I2C transactions execute autonomously without host intervention.
 2. **Zero-Jitter Cycle-Accurate Execution:** Every instruction executes in **1 clock cycle** (`20 ns` at 50 MHz, `16.7 ns` at 60 MHz), and `DELAY` stalls for an exact `imm + 1` cycles—enabling sub-20 ns edge placement for protocols like WS2812B LEDs, 1-Wire, and USB Low-Speed (`1.5 Mbps`).
 3. **Triple-Mode Configurable PHY:**
    - **Push-Pull Mode (`uo_out[3:0]`):** High-speed SPI Mode 0–3, UART, and Manchester encoding.
@@ -47,7 +47,7 @@ Rather than hardwiring fixed UART, SPI, or I2C peripherals—or relying on a gen
 ## How to test
 
 1. **Reset & Program Mode:** Assert `rst_n = 0` for 10 cycles, then bring `rst_n = 1` with `prog_cs_n = 1` and `run_en = 0`.
-2. **Load Firmware over SPI:** Pull `prog_cs_n = 0` (`ui_in[2] = 0`) and clock up to 256 16-bit instructions MSB-first on `prog_mosi` (`ui_in[1]`) using `prog_sck` (`ui_in[0]`). Use `python3 tools/asm.py examples/<protocol>.asm` to assemble human-readable assembly into hex/binary images, or stream directly from an RP2350 microcontroller using `tools/rp2350_loader.py`.
+2. **Load Firmware over SPI:** Pull `prog_cs_n = 0` (`ui_in[2] = 0`) and clock up to 128 16-bit instructions MSB-first on `prog_mosi` (`ui_in[1]`) using `prog_sck` (`ui_in[0]`). Use `python3 tools/asm.py examples/<protocol>.asm` to assemble human-readable assembly into hex/binary images, or stream directly from an RP2350 microcontroller using `tools/rp2350_loader.py`.
 3. **Execute & Observe:** Raise `prog_cs_n = 1` and set `run_en = 1` (`ui_in[3] = 1`). Monitor protocol waveforms on `uo_out[3:0]` / `uio[1:0]`, packet-ready strobes on `irq_out` (`uo_out[6]`), and hardware `CMP_RX` verification status on `status_err` (`uo_out[5]`).
 4. **Automated Cocotb Suite:** Run `make -B` inside `test/` to execute all 8 self-checking verification tests covering UART 8N1 TX, SPI Mode 0, Open-Drain I2C byte + ACK + STOP, Full-Duplex SPI with `CMP_RX`, Autonomous UART RX-to-TX echo, WS2812B cycle-accurate PWM, USB Low-Speed differential D+/D- + SE0 EOP, and the Hardware CRC-16-CCITT accelerator.
 
