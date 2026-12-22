@@ -1,28 +1,20 @@
 # Tiny Tapeout project information
 project:
-  title:        "Reprogrammable Protocol Emulator ASIC"      # Project title
-  author:       "Sivasarvesh J"      # Your name
-  discord:      ""      # Your discord username, for communication and automatically assigning you a Tapeout role (optional)
-  description:  "Cycle-accurate programmable protocol sequencer for UART, SPI, I2C, and custom serial protocols"      # One line description of what your project does
-  language:     "Verilog" # other examples include SystemVerilog, Amaranth, VHDL, etc
-  clock_hz:     50000000       # Clock frequency in Hz (or 0 if not applicable)
+  title:        "Reprogrammable Protocol Emulator ASIC"
+  author:       "Sivasarvesh J"
+  discord:      ""
+  description:  "Cycle-accurate programmable protocol sequencer for UART, SPI, I2C and custom serial protocols"
+  language:     "Verilog"
+  clock_hz:     33333333
 
-  # How many tiles your design occupies? A single tile is about 202x155 uM.
-  tiles: "8x4"          # Valid values: 1x1, 1x2, 2x2, 3x2, 4x2, 6x2, 8x2, 3x4, 4x4, 5x4, 6x4 or 8x4
+  # 8x4 Tiny Tapeout tile allocation
+  tiles: "8x4"
+  top_module: "tt_um_jss08_protocol_emulator"
 
-  # Your top module name must start with "tt_um_". Make it unique by including your github username:
-  top_module:  "tt_um_jss08_protocol_emulator"
-
-  # List your project's source files here.
-  # Source files must be in ./src and you must list each source file separately, one per line.
-  # Don't forget to also update `PROJECT_SOURCES` in test/Makefile.
   source_files:
     - "project.v"
 
-# The pinout of your project. Leave unused pins blank. DO NOT delete or add any pins.
-# This section is for the datasheet/website. Use descriptive names (e.g., RX, TX, MOSI, SCL, SEG_A, etc.).
 pinout:
-  # Inputs
   ui[0]: "prog_sck"
   ui[1]: "prog_mosi"
   ui[2]: "prog_cs_n"
@@ -32,7 +24,6 @@ pinout:
   ui[6]: "proto_rx2"
   ui[7]: "proto_rx3"
 
-  # Outputs
   uo[0]: "proto_tx0"
   uo[1]: "proto_tx1"
   uo[2]: "proto_tx2"
@@ -42,7 +33,6 @@ pinout:
   uo[6]: "irq_out"
   uo[7]: "dbg_tick"
 
-  # Bidirectional pins
   uio[0]: "io0"
   uio[1]: "io1"
   uio[2]: "io2"
@@ -52,5 +42,4 @@ pinout:
   uio[6]: "io6"
   uio[7]: "io7"
 
-# Do not change!
 yaml_version: 6

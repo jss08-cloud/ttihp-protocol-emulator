@@ -2,6 +2,9 @@ name: gds
 
 on:
   push:
+    paths-ignore:
+      - 'README.md'
+      - 'docs/**'
   workflow_dispatch:
 
 jobs:
@@ -41,7 +44,7 @@ jobs:
     needs: gds
     runs-on: ubuntu-26.04
     permissions:
-      pages: write # to deploy to Pages
-      id-token: write # to verify the deployment originates from an appropriate source
+      pages: write
+      id-token: write
     steps:
       - uses: TinyTapeout/tt-gds-action/viewer@ttihp27a
