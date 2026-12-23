@@ -388,34 +388,52 @@ async def test_7_usb_low_speed_differential_and_eop(dut):
 
 @cocotb.test()
 async def test_8_hardware_crc16_accelerator(dut):
-    """Verify hardware CRC-16-CCITT (0x1021, init 0xFFFF) computes 0xFBB5 for 0xAA without bit-banged ALU loops."""
+    """Verify MSB-first CRC-16-CCITT (0x1021, init 0xFFFF) of 0xAA is 0xF550."""
     clock = Clock(dut.clk, 20, unit="ns")
     cocotb.start_soon(clock.start())
     await reset_dut(dut)
 
-    # CRC-16-CCITT (poly 0x1021, init 0xFFFF) of 0xAA = 0xFBB5 -> high byte is 0xFB
+    # CRC-16-CCITT (poly 0x1021, init 0xFFFF), MSB-first, over 0xAA = 0xF550.
+    # Read the high byte (0xF5). A marker on uo_out[2] aligns the first sample
+    # to the first CRC SHIFT_OUT; subsequent bits are four clocks apart:
+    # SHIFT_OUT, DELAY 1 setup, DELAY countdown, JMP_BIT.
     crc_program = [
-        encode_instr(OP_LOAD_TX,   0,  0xAA),  # 0: Load 0xAA, reset crc16_reg = 0xFFFF
-        encode_instr(OP_SHIFT_OUT, 16, 0),     # 1: Shift 8 bits MSB-first (updates crc16_reg in hardware)
-        encode_instr(OP_JMP,       1,  1),     # 2: Loop 8 bits
-        encode_instr(OP_LOAD_TX,   15, 0),     # 3: LOAD_CRC high byte (0xFB) into tx_sr
-        encode_instr(OP_SHIFT_OUT, 16, 0),     # 4: Shift out CRC[15:8] MSB-first
-        encode_instr(OP_DELAY,     0,  1),     # 5
-        encode_instr(OP_JMP,       1,  4),     # 6: Loop 8 CRC bits
-        encode_instr(OP_JMP,       0,  7),     # 7: Halt
+        encode_instr(OP_LOAD_TX,   0,  0xAA),  # 0: Load 0xAA and reset CRC
+        encode_instr(OP_SHIFT_OUT, 16, 0),     # 1: Shift input byte MSB-first
+        encode_instr(OP_JMP,       1,  1),     # 2: Loop for all 8 input bits
+        encode_instr(OP_LOAD_TX,   15, 0),     # 3: Load CRC high byte (0xF5)
+        encode_instr(OP_SET_OUT,   0,  0x00),  # 4: Clear outputs before marker
+        encode_instr(OP_SET_OUT,   4,  0x04),  # 5: Raise alignment marker on uo_out[2]
+        encode_instr(OP_SHIFT_OUT, 16, 0),     # 6: Output CRC high byte MSB-first
+        encode_instr(OP_DELAY,     0,  1),     # 7: One-cycle DELAY encoding
+        encode_instr(OP_JMP,       1,  6),     # 8: Loop while CRC bit count remains
+        encode_instr(OP_JMP,       0,  9),    # 9: Halt
     ]
 
     await load_program(dut, crc_program)
     dut.ui_in.value = 0b0000_1100
-
     await ClockCycles(dut.clk, 24)  # +2 cycles for ui_in synchronizer latency
-    crc_hi = 0
-    for _ in range(8):
-        crc_hi = (crc_hi << 1) | (int(dut.uo_out.value) & 1)
-        await ClockCycles(dut.clk, 3)
 
-    assert crc_hi == 0xFB, f"Hardware CRC-16 high byte mismatch: expected 0xFB, got 0x{crc_hi:02X}"
-    dut._log.info("PASS: Test 8 Hardware CRC-16-CCITT accelerator verified (0xFB)")
+    # Wait for the marker instruction, then sample immediately after the
+    # following SHIFT_OUT edge and every four clocks thereafter.
+    for _ in range(200):
+        await RisingEdge(dut.clk)
+        await Timer(1, unit="ns")
+        if (int(dut.uo_out.value) & 0x04) != 0:
+            break
+    else:
+        raise AssertionError("CRC output alignment marker was not observed")
+
+    crc_hi = 0
+    for bit_index in range(8):
+        await RisingEdge(dut.clk)
+        await Timer(1, unit="ns")
+        crc_hi = (crc_hi << 1) | (int(dut.uo_out.value) & 0x01)
+        if bit_index != 7:
+            await ClockCycles(dut.clk, 3)
+
+    assert crc_hi == 0xF5, f"Hardware CRC-16 high byte mismatch: expected 0xF5, got 0x{crc_hi:02X}"
+    dut._log.info("PASS: Test 8 Hardware CRC-16-CCITT 0xAA -> 0xF550 verified (high byte 0xF5)")
 
 
 @cocotb.test()
