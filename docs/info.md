@@ -65,7 +65,7 @@ The programming host must provide sufficiently spaced clock transitions because 
 
 - **Host programmer:** RP2350 or another suitable 3.3 V SPI-capable controller.
 - **Programming signals:** `prog_sck`, `prog_mosi`, `prog_cs_n` on `ui_in[2:0]`; `run_en` on `ui_in[3]`.
-- **Protocol inputs:** `ui_in[7:4]` and `uio_in[0]`.
+- **Protocol receive inputs:** `ui_in[6:4]` are the three dedicated receive inputs; `ui_in[7]` is unused; `uio_in[0]` is the fourth receive-mux input (`rx_mux[3]`), shared with the open-drain I/O path controlled by `uio_oe[0]`.
 - **I2C:** External pull-up resistors on SDA and SCL.
 - **1-Wire:** External pull-up resistor on the shared data line.
 - **Differential signalling:** External line driver/transceiver where required by the physical bus standard.
