@@ -22,11 +22,7 @@ Jane Street × Tiny Tapeout Protocol Emulator ASIC Competition — `ttihp27a`, M
 
 ## Physical-design preview
 
-Place the exported 3D view of the final submitted GDS at `docs/gds_preview.png`.
-
-![3D GDS viewer preview](docs/gds_preview.png)
-
-*This image is a repository placeholder until the final GDS viewer export is added.*
+*The 3D GDS viewer render will be added here once the final layout export is available.*
 
 ## 1. Architecture overview
 
@@ -61,8 +57,9 @@ The design executes a compact instruction stream from on-chip instruction memory
 - `ui_in[1]`: `prog_mosi`
 - `ui_in[2]`: active-low `prog_cs_n`
 - `ui_in[3]`: `run_en`
-- `ui_in[7:4]`: four protocol receive inputs
-- `uio_in[0]`: fourth receive-mux input
+- `ui_in[6:4]`: three dedicated protocol receive inputs (`proto_rx[2:0]`)
+- `ui_in[7]`: unused
+- `uio_in[0]`: fourth receive-mux input (`rx_mux[3]`), shared with the open-drain I/O path controlled by `uio_oe[0]`
 
 The external input buses are passed through two flip-flop synchronization stages. The SPI loader additionally uses internal edge-detection registers. The host must therefore provide stable, sufficiently slow programming transitions; the programming interface is not a raw asynchronous SPI peripheral.
 
