@@ -22,7 +22,7 @@ Jane Street × Tiny Tapeout Protocol Emulator ASIC Competition — `ttihp27a`, M
 
 ## Physical-design preview
 
-*The 3D GDS viewer render will be added here once the final layout export is available.*
+![3D GDS layout preview](docs/gds_preview.png)
 
 ## 1. Architecture overview
 
