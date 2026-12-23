@@ -22,7 +22,7 @@ pinout:
   ui[4]: "proto_rx0"
   ui[5]: "proto_rx1"
   ui[6]: "proto_rx2"
-  ui[7]: "proto_rx3"
+  ui[7]: "unused"
 
   uo[0]: "proto_tx0"
   uo[1]: "proto_tx1"
@@ -33,7 +33,7 @@ pinout:
   uo[6]: "irq_out"
   uo[7]: "dbg_tick"
 
-  uio[0]: "io0"
+  uio[0]: "io0 / rx_mux3 (open-drain)"
   uio[1]: "io1"
   uio[2]: "io2"
   uio[3]: "io3"
